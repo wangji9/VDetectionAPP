@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-cn">
+<head>
+    <meta charset="UTF-8">
+    <title>摄像头事件视频监控</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 30px; background: #f7f7f7; }
+        h1 { color: #333; }
+        .latest { background: #fffbe6; border: 1px solid #ffe58f; padding: 16px; margin-bottom: 24px; }
+        .highlight { border: 2px solid #faad14; }
+        .video-list { background: #fff; border: 1px solid #eee; padding: 16px; }
+        .video-item { margin-bottom: 24px; }
+        .timestamp { color: #888; font-size: 0.95em; }
+        .size { color: #aaa; font-size: 0.9em; }
+        video { max-width: 100%; height: auto; margin-top: 8px; background: #000; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+    <h1>摄像头事件视频监控</h1>
+    <div class="latest" id="latest-block">
+        <h2>最新事件视频</h2>
+        <div id="latest-info">暂无新视频</div>
+        <video id="latest-video" class="hidden" controls autoplay muted playsinline></video>
+    </div>
+    <div class="video-list">
+        <h2>历史事件视频</h2>
+        <div id="history-list">加载中...</div>
+    </div>
+    <script>
+        let lastVideoName = '';
+        function fetchVideos() {
+            fetch('/videos').then(r=>r.json()).then(data=>{
+                const list = data.videos.filter(v => v.filename.endsWith('.mp4'));
+                let html = '';
+                if(list.length === 0) {
+                    html = '<div>暂无历史视频</div>';
+                } else {
+                    list.forEach(v => {
+                        // 日期格式化为中文
+                        const dateObj = new Date(v.creation_time);
+                        const zhDate = `${dateObj.getFullYear()}年${dateObj.getMonth()+1}月${dateObj.getDate()}日 ${dateObj.getHours()}时${dateObj.getMinutes()}分${dateObj.getSeconds()}秒`;
+                        html += `<div class='video-item' style='display:flex;align-items:flex-start;gap:16px;'>
+                            <div style='flex:1;'>
+                                <div><b>${v.filename}</b> <span class='timestamp'>${zhDate}</span> <span class='size'>(${v.size_mb}MB)</span>
+                                <a href='${v.url}' download style='margin-left:10px;color:#1890ff;text-decoration:underline;'>下载</a></div>
+                                <div style='margin:4px 0 8px 0;color:#555;'>时间：${zhDate}</div>
+                                <video src='${v.url}' controls preload='none' type='video/mp4' style='max-width:100%;margin-top:4px;background:#000' onerror="this.style.display='none';this.insertAdjacentHTML('afterend', '<div style=\'color:red\'>⚠️ 此视频无法播放，请用VLC或Chrome等播放器打开。</div>')"></video>
+                            </div>
+                            <div style='width:120px;text-align:center;'>
+                                <img src='${v.snapshot_url || '/detections/default.jpg'}' alt='检测截图' style='width:100px;height:70px;object-fit:cover;border:1px solid #eee;background:#fff;'>
+                                <div style='font-size:12px;color:#888;margin-top:4px;'>检测截图</div>
+                            </div>
+                        </div>`;
+                    });
+                }
+                document.getElementById('history-list').innerHTML = html;
+                // 最新视频
+                if(list.length > 0) {
+                    const latest = list[0];
+                    if(latest.filename !== lastVideoName) {
+                        // 新视频出现
+                        lastVideoName = latest.filename;
+                        showLatest(latest);
+                    }
+                }
+            });
+        }
+        function showLatest(videoInfo) {
+            const info = document.getElementById('latest-info');
+            const video = document.getElementById('latest-video');
+            info.innerHTML = `<b>时间：</b>${videoInfo.creation_time} <b>文件：</b>${videoInfo.filename} <b>大小：</b>${videoInfo.size_mb}MB`;
+            video.src = videoInfo.url;
+            video.classList.remove('hidden');
+            video.load();
+            video.play();
+            // 增加播放失败提示
+            video.onerror = function() {
+                video.style.display = 'none';
+                info.insertAdjacentHTML('afterend', '<div style="color:red">⚠️ 此视频无法播放，请用VLC或Chrome等播放器打开。</div>');
+            };
+            // 高亮提示
+            const block = document.getElementById('latest-block');
+            block.classList.add('highlight');
+            setTimeout(()=>block.classList.remove('highlight'), 2000);
+        }
+        setInterval(fetchVideos, 3000);
+        fetchVideos();
+    </script>
+</body>
+</html>
